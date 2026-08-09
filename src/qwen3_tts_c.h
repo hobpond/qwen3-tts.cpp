@@ -111,6 +111,7 @@ QWEN3_TTS_API int32_t qwen3_tts_set_cpu_threads(int32_t n_threads);
 QWEN3_TTS_API int32_t qwen3_tts_get_cpu_threads();
 QWEN3_TTS_API int32_t qwen3_tts_get_compiled_backend_mask();
 QWEN3_TTS_API char* qwen3_tts_get_active_backend_name();
+QWEN3_TTS_API int32_t qwen3_tts_get_backend_memory(uint64_t * free_bytes, uint64_t * total_bytes);
 
 QWEN3_TTS_API int32_t qwen3_tts_load_models(qwen3_tts_context_t* ctx, const char* model_dir);
 QWEN3_TTS_API int32_t qwen3_tts_load_models_with_name(

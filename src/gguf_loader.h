@@ -94,6 +94,7 @@ bool cpu_thread_count_is_explicit();
 enum ggml_backend_dev_type get_preferred_backend_type();
 int32_t get_compiled_backend_mask();
 std::string get_active_backend_name();
+bool get_active_backend_memory(size_t * free_bytes, size_t * total_bytes);
 
 // Helper function to free model resources
 void free_ggml_resources(struct ggml_context * ctx, ggml_backend_buffer_t buffer);

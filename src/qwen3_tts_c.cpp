@@ -160,6 +160,15 @@ char* qwen3_tts_get_active_backend_name() {
     return strdup(name.c_str());
 }
 
+int32_t qwen3_tts_get_backend_memory(uint64_t * free_bytes, uint64_t * total_bytes) {
+    size_t free_value = 0;
+    size_t total_value = 0;
+    if (!qwen3_tts::get_active_backend_memory(&free_value, &total_value)) return 0;
+    if (free_bytes) *free_bytes = static_cast<uint64_t>(free_value);
+    if (total_bytes) *total_bytes = static_cast<uint64_t>(total_value);
+    return 1;
+}
+
 int32_t qwen3_tts_load_models(qwen3_tts_context_t* ctx, const char* model_dir) {
     return qwen3_tts_load_models_with_name(ctx, model_dir, nullptr);
 }

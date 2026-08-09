@@ -204,6 +204,33 @@ if(WIN32)
     target_link_libraries(qwen3_tts PUBLIC Psapi)
 endif()
 
+# Optional in-process Qwen3-ASR validator.  The ASR implementation is kept as
+# a separate source submodule, but shares this build's GGML/backends so the JNI
+# facade can load both model families without a second process or runtime.
+set(QWEN3_ASR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../qwen3-asr-cpp" CACHE PATH "Qwen3-ASR source directory")
+option(QWEN3_TTS_ASR "Build the in-process Qwen3-ASR validator" ON)
+if(QWEN3_TTS_ASR)
+    if(NOT EXISTS "${QWEN3_ASR_DIR}/include/qwen3_asr.h")
+        message(FATAL_ERROR "Qwen3-ASR headers not found in '${QWEN3_ASR_DIR}'.")
+    endif()
+    add_library(qwen3_asr STATIC
+        "${QWEN3_ASR_DIR}/src/audio_encoder.cpp"
+        "${QWEN3_ASR_DIR}/src/audio_injection.cpp"
+        "${QWEN3_ASR_DIR}/src/gguf_loader.cpp"
+        "${QWEN3_ASR_DIR}/src/mel_spectrogram.cpp"
+        "${QWEN3_ASR_DIR}/src/qwen3_asr.cpp"
+        "${QWEN3_ASR_DIR}/src/text_decoder.cpp"
+    )
+    target_include_directories(qwen3_asr PUBLIC
+        "${QWEN3_ASR_DIR}/include"
+        "${QWEN3_ASR_DIR}/src"
+        ${GGML_DIR}/include
+    )
+    target_include_directories(qwen3_asr PRIVATE ${GGML_DIR}/src)
+    qwen3_link_ggml(qwen3_asr)
+    target_link_libraries(qwen3_asr PUBLIC Threads::Threads)
+endif()
+
 # Shared library for JNI (Android/JVM)
 option(QWEN3_TTS_BUILD_SHARED "Build shared library for JNI" OFF)
 if(QWEN3_TTS_BUILD_SHARED)
@@ -212,6 +239,10 @@ if(QWEN3_TTS_BUILD_SHARED)
         src/qwen3_tts_jni.cpp
     )
     target_link_libraries(qwen3_tts_jni PRIVATE qwen3_tts JNI::JNI)
+    if(QWEN3_TTS_ASR)
+        target_link_libraries(qwen3_tts_jni PRIVATE qwen3_asr)
+        target_compile_definitions(qwen3_tts_jni PRIVATE QWEN3_TTS_ASR_ENABLED)
+    endif()
     target_compile_definitions(qwen3_tts_jni PRIVATE QWEN3_TTS_STATIC)
     target_compile_definitions(qwen3_tts PRIVATE QWEN3_TTS_EXPORT)
 endif()

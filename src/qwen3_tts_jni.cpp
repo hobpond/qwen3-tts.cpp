@@ -1,5 +1,8 @@
 #include <jni.h>
 #include "qwen3_tts_c.h"
+#ifdef QWEN3_TTS_ASR_ENABLED
+#include "qwen3_asr.h"
+#endif
 #include <string>
 #include <vector>
 #include <cstdio>
@@ -28,6 +31,7 @@ struct ProgressCallbackState {
 
 static std::mutex g_progress_mutex;
 static std::unordered_map<jlong, ProgressCallbackState*> g_progress_callbacks;
+
 
 static void clear_progress_callback(JNIEnv* env, jlong ctx_ptr) {
     std::lock_guard<std::mutex> lock(g_progress_mutex);
@@ -183,6 +187,59 @@ JNIEXPORT void JNICALL JNI_OnUnload(JavaVM* vm, void* reserved) {
 
 JNIEXPORT jlong JNICALL Java_com_qwen_tts_studio_engine_QwenEngine_nativeInit(JNIEnv* env, jobject thiz) {
     return reinterpret_cast<jlong>(qwen3_tts_init());
+}
+
+#ifdef QWEN3_TTS_ASR_ENABLED
+JNIEXPORT jlong JNICALL Java_com_qwen_tts_studio_engine_QwenAsrEngine_nativeInit(JNIEnv*, jobject) {
+    return reinterpret_cast<jlong>(new qwen3_asr::Qwen3ASR());
+}
+
+JNIEXPORT void JNICALL Java_com_qwen_tts_studio_engine_QwenAsrEngine_nativeFree(JNIEnv*, jobject, jlong ptr) {
+    delete reinterpret_cast<qwen3_asr::Qwen3ASR*>(ptr);
+}
+
+JNIEXPORT jboolean JNICALL Java_com_qwen_tts_studio_engine_QwenAsrEngine_nativeLoadModel(
+    JNIEnv* env, jobject, jlong ptr, jstring model_path) {
+    if (ptr == 0 || model_path == nullptr) return JNI_FALSE;
+    const char* path = env->GetStringUTFChars(model_path, nullptr);
+    const bool ok = reinterpret_cast<qwen3_asr::Qwen3ASR*>(ptr)->load_model(path);
+    env->ReleaseStringUTFChars(model_path, path);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jobject JNICALL Java_com_qwen_tts_studio_engine_QwenAsrEngine_nativeTranscribeSamples(
+    JNIEnv* env, jobject, jlong ptr, jfloatArray samples, jint max_tokens, jint threads) {
+    jclass result_class = env->FindClass("com/qwen/tts/studio/engine/QwenAsrEngine$NativeResult");
+    if (ptr == 0 || samples == nullptr || result_class == nullptr) return nullptr;
+    jmethodID ctor = env->GetMethodID(result_class, "<init>",
+                                      "(Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;J)V");
+    if (ctor == nullptr) return nullptr;
+    const jsize sample_count = env->GetArrayLength(samples);
+    std::vector<float> pcm(static_cast<size_t>(sample_count));
+    env->GetFloatArrayRegion(samples, 0, sample_count, pcm.data());
+    qwen3_asr::transcribe_params params;
+    params.max_tokens = max_tokens;
+    params.n_threads = threads;
+    auto result = reinterpret_cast<qwen3_asr::Qwen3ASR*>(ptr)->transcribe(pcm.data(), sample_count, params);
+    jstring text = env->NewStringUTF(result.text.c_str());
+    jstring language = env->NewStringUTF(result.language.c_str());
+    jstring error = env->NewStringUTF(result.error_msg.c_str());
+    jobject output = env->NewObject(result_class, ctor, text, language,
+                                    result.success ? JNI_TRUE : JNI_FALSE, error,
+                                    static_cast<jlong>(result.t_total_ms));
+    env->DeleteLocalRef(result_class);
+    return output;
+}
+#endif
+
+JNIEXPORT jlongArray JNICALL Java_com_qwen_tts_studio_engine_QwenEngine_nativeGetBackendMemory(JNIEnv* env, jobject thiz) {
+    uint64_t free_bytes = 0;
+    uint64_t total_bytes = 0;
+    if (!qwen3_tts_get_backend_memory(&free_bytes, &total_bytes)) return nullptr;
+    jlong values[2] = { static_cast<jlong>(free_bytes), static_cast<jlong>(total_bytes) };
+    jlongArray result = env->NewLongArray(2);
+    if (result) env->SetLongArrayRegion(result, 0, 2, values);
+    return result;
 }
 
 JNIEXPORT void JNICALL Java_com_qwen_tts_studio_engine_QwenEngine_nativeFree(JNIEnv* env, jobject thiz, jlong ctx_ptr) {

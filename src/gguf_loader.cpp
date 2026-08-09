@@ -225,6 +225,16 @@ std::string get_active_backend_name() {
     return get_shared_backend_state().active_backend_name;
 }
 
+bool get_active_backend_memory(size_t * free_bytes, size_t * total_bytes) {
+    if (!free_bytes || !total_bytes) return false;
+    auto & shared = get_shared_backend_state();
+    if (!shared.backend) return false;
+    auto device = ggml_backend_get_device(shared.backend);
+    if (!device) return false;
+    ggml_backend_dev_memory(device, free_bytes, total_bytes);
+    return *total_bytes > 0;
+}
+
 bool GGUFLoader::open(const std::string & path) {
     close();  // Close any previously opened file
     
