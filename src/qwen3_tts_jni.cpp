@@ -190,8 +190,21 @@ JNIEXPORT jlong JNICALL Java_com_qwen_tts_studio_engine_QwenEngine_nativeInit(JN
 }
 
 #ifdef QWEN3_TTS_ASR_ENABLED
-JNIEXPORT jlong JNICALL Java_com_qwen_tts_studio_engine_QwenAsrEngine_nativeInit(JNIEnv*, jobject) {
-    return reinterpret_cast<jlong>(new qwen3_asr::Qwen3ASR());
+JNIEXPORT jlong JNICALL Java_com_qwen_tts_studio_engine_QwenAsrEngine_nativeInitWithBackend(
+    JNIEnv*, jobject, jint backend_preference) {
+    qwen3_asr::asr_backend_preference preference;
+    switch (backend_preference) {
+        case static_cast<jint>(qwen3_asr::asr_backend_preference::cpu):
+            preference = qwen3_asr::asr_backend_preference::cpu;
+            break;
+        case static_cast<jint>(qwen3_asr::asr_backend_preference::cuda):
+            preference = qwen3_asr::asr_backend_preference::cuda;
+            break;
+        default:
+            LOGE("ASR nativeInit received unsupported backend preference: %d", backend_preference);
+            return 0;
+    }
+    return reinterpret_cast<jlong>(new qwen3_asr::Qwen3ASR(preference));
 }
 
 JNIEXPORT void JNICALL Java_com_qwen_tts_studio_engine_QwenAsrEngine_nativeFree(JNIEnv*, jobject, jlong ptr) {
@@ -205,6 +218,43 @@ JNIEXPORT jboolean JNICALL Java_com_qwen_tts_studio_engine_QwenAsrEngine_nativeL
     const bool ok = reinterpret_cast<qwen3_asr::Qwen3ASR*>(ptr)->load_model(path);
     env->ReleaseStringUTFChars(model_path, path);
     return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL Java_com_qwen_tts_studio_engine_QwenAsrEngine_nativeGetLastError(
+    JNIEnv* env, jobject, jlong ptr) {
+    if (ptr == 0) return nullptr;
+    const auto & error = reinterpret_cast<qwen3_asr::Qwen3ASR*>(ptr)->get_error();
+    return env->NewStringUTF(error.c_str());
+}
+
+JNIEXPORT jstring JNICALL Java_com_qwen_tts_studio_engine_QwenAsrEngine_nativeGetBackendName(
+    JNIEnv* env, jobject, jlong ptr) {
+    if (ptr == 0) return nullptr;
+    const auto * asr = reinterpret_cast<qwen3_asr::Qwen3ASR*>(ptr);
+    return env->NewStringUTF(asr->get_backend_name().c_str());
+}
+
+JNIEXPORT jlongArray JNICALL Java_com_qwen_tts_studio_engine_QwenAsrEngine_nativeGetBackendEvidence(
+    JNIEnv* env, jobject, jlong ptr) {
+    if (ptr == 0) return nullptr;
+    const auto * asr = reinterpret_cast<qwen3_asr::Qwen3ASR*>(ptr);
+
+    size_t free_bytes = 0;
+    size_t total_bytes = 0;
+    const bool has_memory = asr->get_backend_memory(&free_bytes, &total_bytes);
+    const jlong values[5] = {
+        asr->is_gpu_backend() ? 1 : 0,
+        asr->encoder_weights_on_gpu() ? 1 : 0,
+        asr->decoder_weights_on_gpu() ? 1 : 0,
+        has_memory ? static_cast<jlong>(free_bytes) : -1,
+        has_memory ? static_cast<jlong>(total_bytes) : -1,
+    };
+
+    jlongArray result = env->NewLongArray(5);
+    if (result != nullptr) {
+        env->SetLongArrayRegion(result, 0, 5, values);
+    }
+    return result;
 }
 
 JNIEXPORT jobject JNICALL Java_com_qwen_tts_studio_engine_QwenAsrEngine_nativeTranscribeSamples(
@@ -380,6 +430,18 @@ JNIEXPORT jboolean JNICALL Java_com_qwen_tts_studio_engine_QwenEngine_nativeLoad
     if (c_model_name) env->ReleaseStringUTFChars(model_name, c_model_name);
     env->ReleaseStringUTFChars(model_dir, c_model_dir);
     return result != 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jint JNICALL Java_com_qwen_tts_studio_engine_QwenEngine_nativeTextTokenCount(
+    JNIEnv* env, jobject thiz, jlong ctx_ptr, jstring text
+) {
+    if (ctx_ptr == 0 || text == nullptr) return -1;
+    const char* c_text = env->GetStringUTFChars(text, nullptr);
+    if (!c_text) return -1;
+    const jint count = static_cast<jint>(qwen3_tts_text_token_count(
+        reinterpret_cast<qwen3_tts_context_t*>(ctx_ptr), c_text));
+    env->ReleaseStringUTFChars(text, c_text);
+    return count;
 }
 
 JNIEXPORT jboolean JNICALL Java_com_qwen_tts_studio_engine_QwenEngine_nativeLoadIclPromptEncoder(

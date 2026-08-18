@@ -29,6 +29,11 @@ static void set_last_error(qwen3_tts_context_t* ctx, const std::string & message
     }
 }
 
+int32_t qwen3_tts_text_token_count(qwen3_tts_context_t* ctx, const char* text) {
+    if (!ctx || !text) return -1;
+    return ctx->tts.text_token_count(text);
+}
+
 static int32_t to_model_kind(const std::string & model_type) {
     if (model_type == "base") return QWEN3_TTS_MODEL_KIND_BASE;
     if (model_type == "custom_voice") return QWEN3_TTS_MODEL_KIND_CUSTOM_VOICE;

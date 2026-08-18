@@ -10,6 +10,12 @@
 #include <vector>
 
 namespace qwen3_tts {
+
+int Qwen3TTS::text_token_count(const std::string & text) const {
+    if (!text_tokenizer_loaded_) return -1;
+    return static_cast<int>(tokenizer_.encode_for_tts(text).size());
+}
+
 using pipeline_internal::format_bytes;
 using pipeline_internal::get_process_memory_snapshot;
 using pipeline_internal::get_time_ms;
