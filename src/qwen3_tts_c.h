@@ -21,6 +21,10 @@ extern "C" {
 
 typedef struct qwen3_tts_context qwen3_tts_context_t;
 
+QWEN3_TTS_API int32_t qwen3_tts_text_token_count(
+    qwen3_tts_context_t* ctx,
+    const char* text);
+
 typedef struct {
     int32_t max_audio_tokens;
     float temperature;

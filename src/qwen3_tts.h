@@ -232,6 +232,9 @@ public:
     // params: generation parameters
     tts_result synthesize(const std::string & text,
                           const tts_params & params = tts_params());
+
+    // Count the exact text tokens used by the TTS prompt, without synthesis.
+    int text_token_count(const std::string & text) const;
     
     // Generate speech with voice cloning
     // text: input text to synthesize
